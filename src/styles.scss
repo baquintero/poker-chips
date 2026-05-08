@@ -1,0 +1,50 @@
+@use './styles/casino.scss' as *;
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --felt: #0a5c36;
+  --felt-dark: #073d24;
+  --felt-light: #0f7a47;
+  --gold: #d4af37;
+  --gold-light: #f59e0b;
+  --gold-dark: #a8861f;
+  --ink: #0b0b0d;
+  --carmine: #b91c1c;
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+* {
+  -webkit-touch-callout: none;
+  box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}

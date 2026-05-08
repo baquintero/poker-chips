@@ -1,0 +1,292 @@
+/* === CASINO GLOBAL STYLES === */
+
+.felt-bg {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(15, 122, 71, 0.95), rgba(7, 61, 36, 1) 65%, rgba(3, 30, 18, 1) 100%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 3px);
+  position: relative;
+}
+
+.felt-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.18 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  mix-blend-mode: overlay;
+  opacity: 0.45;
+  border-radius: inherit;
+}
+
+.gold-text {
+  background: linear-gradient(180deg, #fde58a 0%, #d4af37 50%, #8c6d1f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.ink-card {
+  background: linear-gradient(180deg, #18181b 0%, #0b0b0d 100%);
+  border: 1px solid rgba(212, 175, 55, 0.18);
+  border-radius: 18px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #f5d978 0%, #d4af37 50%, #a8861f 100%);
+  color: #0b0b0d;
+  font-weight: 700;
+  border-radius: 12px;
+  padding: 0.85rem 1.25rem;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 0 #6e5614, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+  position: relative;
+}
+.btn-gold:hover {
+  filter: brightness(1.05);
+}
+.btn-gold:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 #6e5614, 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.btn-gold:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.04);
+  color: #f5f5f5;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 12px;
+  padding: 0.75rem 1.1rem;
+  font-weight: 600;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.btn-ghost:hover {
+  background: rgba(212, 175, 55, 0.12);
+  border-color: rgba(212, 175, 55, 0.7);
+}
+
+.btn-danger {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  color: white;
+  font-weight: 700;
+  border-radius: 12px;
+  padding: 0.75rem 1.1rem;
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 0 #6b1212;
+  transition: transform 0.08s ease;
+}
+.btn-danger:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #6b1212;
+}
+
+.input-casino {
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  color: #fafafa;
+  width: 100%;
+  font-size: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input-casino:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.25);
+}
+
+.code-display {
+  font-family: 'Playfair Display', serif;
+  letter-spacing: 0.4em;
+  font-weight: 800;
+}
+
+.player-active-ring {
+  animation: pulseGold 1.6s ease-in-out infinite;
+  border-radius: 9999px;
+}
+
+@keyframes pulseGold {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.85), 0 0 24px rgba(212, 175, 55, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(212, 175, 55, 0), 0 0 24px rgba(212, 175, 55, 0.5);
+  }
+}
+
+@keyframes chipFlyDeal {
+  0% {
+    transform: translate(0, 0) scale(0.6) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1) rotate(360deg);
+    opacity: 1;
+  }
+}
+
+@keyframes chipFlyToPot {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes potToWinner {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(calc(var(--dx) * 0.7), calc(var(--dy) * 0.7)) scale(1.15);
+    filter: drop-shadow(0 0 24px rgba(212, 175, 55, 1));
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(0.6);
+    opacity: 0;
+  }
+}
+
+.eliminated {
+  filter: grayscale(0.95) brightness(0.6);
+  position: relative;
+}
+.eliminated::after {
+  content: 'OUT';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-18deg);
+  background: var(--carmine);
+  color: white;
+  padding: 2px 10px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  font-size: 0.7rem;
+  border: 2px solid white;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.toast {
+  background: linear-gradient(180deg, #1f1f23 0%, #0b0b0d 100%);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  border-radius: 12px;
+  color: #fafafa;
+  padding: 0.85rem 1.1rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  font-size: 0.9rem;
+}
+.toast.error {
+  border-color: rgba(239, 68, 68, 0.7);
+}
+.toast.success {
+  border-color: rgba(34, 197, 94, 0.7);
+}
+
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.scroll-hide {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.podium-glow {
+  filter: drop-shadow(0 0 18px rgba(212, 175, 55, 0.7));
+}
+
+/* === ALL-IN explosion === */
+@keyframes allInChipFly {
+  0% {
+    transform: translate(-50%, -50%) scale(.4) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--rot));
+    opacity: 0;
+  }
+}
+
+.allin-chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+  animation: allInChipFly 1600ms cubic-bezier(.2, .7, .3, 1) forwards;
+}
+
+@keyframes allInTextPop {
+  0% {
+    transform: translate(-50%, -50%) scale(.2) rotate(-12deg);
+    opacity: 0;
+  }
+  20% {
+    transform: translate(-50%, -50%) scale(1.4) rotate(6deg);
+    opacity: 1;
+  }
+  35% {
+    transform: translate(-50%, -50%) scale(1) rotate(-2deg);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08) rotate(2deg);
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(.95) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+.allin-text {
+  animation: allInTextPop 2200ms cubic-bezier(.2, 1.6, .3, 1) forwards;
+}
+
+@keyframes allInVignette {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  60% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+
+.allin-vignette {
+  animation: allInVignette 2200ms ease-out forwards;
+}
