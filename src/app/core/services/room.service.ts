@@ -41,6 +41,21 @@ export class RoomService {
     return this.players().find((p) => p.seat_number === seat) ?? null;
   });
 
+  /**
+   * Pot = sum of all non-check/non-fold bets in the current hand.
+   * Computed from `bets` so it never desyncs from a race on the
+   * `hands.pot` counter (which we no longer mutate during play).
+   */
+  readonly currentPot = computed(() => {
+    const handId = this.currentHand()?.id;
+    if (!handId) return 0;
+    return this.bets()
+      .filter(
+        (b) => b.hand_id === handId && b.action !== 'check' && b.action !== 'fold'
+      )
+      .reduce((acc, b) => acc + b.amount, 0);
+  });
+
   /** Highest amount any active player has put in during the CURRENT round. */
   readonly currentMaxBet = computed(() => {
     const hand = this.currentHand();
@@ -355,7 +370,6 @@ export class RoomService {
     // ---- optimistic snapshot ----
     const prevBets = this.bets();
     const prevPlayers = this.players();
-    const prevHand = this.currentHand();
     const tempId = 'tmp-' + Math.random().toString(36).slice(2);
 
     if (chipDelta !== 0) {
@@ -363,9 +377,8 @@ export class RoomService {
         prevPlayers.map((p) => (p.id === me.id ? { ...p, chips: p.chips + chipDelta } : p))
       );
     }
-    if (action !== 'check' && action !== 'fold' && amt > 0) {
-      this.currentHand.set({ ...hand, pot: hand.pot + amt });
-    }
+    // Note: we do NOT mutate hand.pot here. Pot is derived from `bets` via
+    // `currentPot()` so concurrent bets can't race-overwrite each other.
     this.bets.set([
       ...prevBets,
       {
@@ -397,61 +410,87 @@ export class RoomService {
           .eq('id', me.id);
         if (pErr) throw pErr;
       }
-      if (amt > 0 && action !== 'check' && action !== 'fold') {
-        const { error: hErr } = await this.supabase.client
-          .from('hands')
-          .update({ pot: hand.pot + amt })
-          .eq('id', hand.id);
-        if (hErr) throw hErr;
-      }
+      // hands.pot is left alone during play; it gets snapshotted on closeHand.
     } catch (e) {
       // rollback
       this.bets.set(prevBets);
       this.players.set(prevPlayers);
-      this.currentHand.set(prevHand);
       this.recomputeTurn();
       throw e;
     }
   }
 
-  async closeHand(winnerId: string): Promise<void> {
+  /**
+   * Closes the current hand and distributes the pot among the winners.
+   * - 1 winner: gets the whole pot.
+   * - N winners: pot is split equally; any odd-chip remainder goes to the first.
+   * Pot is derived from the bets list so it can't be wrong due to a race.
+   */
+  async closeHand(winnerIds: string[]): Promise<void> {
     const hand = this.currentHand();
     if (!hand) throw new Error('No active hand');
-    const winner = this.players().find((p) => p.id === winnerId);
-    if (!winner) throw new Error('Winner not found');
+    if (!winnerIds.length) throw new Error('Selecciona al menos un ganador');
 
-    // optimistic
+    const winners = winnerIds
+      .map((id) => this.players().find((p) => p.id === id))
+      .filter((p): p is Player => !!p);
+    if (winners.length !== winnerIds.length) throw new Error('Ganador inválido');
+
+    const totalPot = this.currentPot();
+    const n = winners.length;
+    const baseShare = Math.floor(totalPot / n);
+    const shares = winners.map((_, i) => baseShare + (i === 0 ? totalPot - baseShare * n : 0));
+
+    // optimistic snapshot
     const prevPlayers = this.players();
+    const prevHand = hand;
+
+    const winShareById = new Map(winners.map((w, i) => [w.id, shares[i]]));
     this.players.set(
-      prevPlayers.map((p) =>
-        p.id === winnerId ? { ...p, chips: p.chips + hand.pot } : p
-      )
+      prevPlayers.map((p) => {
+        const share = winShareById.get(p.id);
+        return share ? { ...p, chips: p.chips + share } : p;
+      })
     );
-    this.currentHand.set({ ...hand, status: 'completed', winner_id: winnerId, pot: 0 });
+    this.currentHand.set({
+      ...hand,
+      status: 'completed',
+      winner_id: winners[0].id,
+      winner_ids: winners.map((w) => w.id),
+      pot: 0,
+    });
 
     try {
-      const { error: pErr } = await this.supabase.client
-        .from('players')
-        .update({ chips: winner.chips + hand.pot })
-        .eq('id', winnerId);
-      if (pErr) throw pErr;
+      // update each winner's chips
+      for (let i = 0; i < winners.length; i++) {
+        const w = winners[i];
+        const { error } = await this.supabase.client
+          .from('players')
+          .update({ chips: w.chips + shares[i] })
+          .eq('id', w.id);
+        if (error) throw error;
+      }
+      // mark hand completed (we also snapshot the final pot here so the
+      // hands row matches reality even though we don't update it during play)
       const { error: hErr } = await this.supabase.client
         .from('hands')
         .update({
           status: 'completed',
-          winner_id: winnerId,
+          winner_id: winners[0].id,
+          winner_ids: winners.map((w) => w.id),
+          pot: totalPot,
           ended_at: new Date().toISOString(),
         })
         .eq('id', hand.id);
       if (hErr) throw hErr;
       // mark elimination on bust
-      const updated = this.players().filter((p) => p.chips <= 0 && !p.is_eliminated);
-      for (const p of updated) {
+      const busted = this.players().filter((p) => p.chips <= 0 && !p.is_eliminated);
+      for (const p of busted) {
         await this.supabase.client.from('players').update({ is_eliminated: true }).eq('id', p.id);
       }
     } catch (e) {
       this.players.set(prevPlayers);
-      this.currentHand.set(hand);
+      this.currentHand.set(prevHand);
       throw e;
     }
   }

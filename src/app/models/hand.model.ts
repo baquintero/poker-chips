@@ -17,7 +17,9 @@ export interface Hand {
   pot: number;
   status: HandStatus;
   current_round: RoundName;
+  /** Legacy: holds the FIRST winner when split. Use `winner_ids` for the full set. */
   winner_id: string | null;
+  winner_ids: string[];
   started_at: string;
   ended_at: string | null;
 }

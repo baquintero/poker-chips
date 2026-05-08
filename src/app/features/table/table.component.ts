@@ -257,10 +257,10 @@ interface SeatLayout {
         <!-- Pot -->
         <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center">
           <div class="text-[10px] uppercase tracking-[0.3em] text-amber-300/80">Pot</div>
-          <div [@potCount]="rooms.currentHand()?.pot ?? 0" class="font-display gold-text text-3xl sm:text-4xl">
-            {{ (rooms.currentHand()?.pot ?? 0) | chipFormat }}
+          <div [@potCount]="rooms.currentPot()" class="font-display gold-text text-3xl sm:text-4xl">
+            {{ rooms.currentPot() | chipFormat }}
           </div>
-          @if ((rooms.currentHand()?.pot ?? 0) > 0) {
+          @if (rooms.currentPot() > 0) {
             <div class="mt-1 grid gap-1 justify-items-center"
               [style.gridTemplateColumns]="'repeat(' + potCols() + ', minmax(0, auto))'">
               @for (stack of potStacks(); track $index) {
@@ -381,27 +381,29 @@ interface SeatLayout {
                 </div>
               }
 
-              @if (winnerAnim()?.playerId === s.player.id) {
+              @if (winnerTarget(s.player.id); as wt) {
                 <div
                   class="absolute -top-2 left-1/2 -translate-x-1/2 pointer-events-none animate-glow"
                 >
-                  <span class="text-[10px] uppercase tracking-widest gold-text font-bold">+{{ winnerAnim()!.amount | chipFormat }}</span>
+                  <span class="text-[10px] uppercase tracking-widest gold-text font-bold">+{{ wt.amount | chipFormat }}</span>
                 </div>
               }
             </div>
           </div>
         }
 
-        <!-- Winner pot fly animation -->
+        <!-- Winner pot-to-winner animation (one fly per winner for split pots) -->
         @if (winnerAnim(); as wa) {
-          <div
-            class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-30"
-            [style.--dx]="wa.dx + 'px'"
-            [style.--dy]="wa.dy + 'px'"
-            @potToWinner
-          >
-            <app-chip-stack [value]="wa.amount" [size]="40" [maxChips]="6" />
-          </div>
+          @for (t of wa.targets; track t.playerId) {
+            <div
+              class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-30"
+              [style.--dx]="t.dx + 'px'"
+              [style.--dy]="t.dy + 'px'"
+              @potToWinner
+            >
+              <app-chip-stack [value]="t.amount" [size]="40" [maxChips]="6" />
+            </div>
+          }
         }
       </section>
 
@@ -539,19 +541,57 @@ interface SeatLayout {
 
     <!-- Close hand modal -->
     @if (closeHandOpen()) {
-      <app-modal title="Cerrar mano" (closed)="closeHandOpen.set(false)">
-        <p class="text-sm text-zinc-400 mb-4">Selecciona el ganador del pot ({{ rooms.currentHand()?.pot | chipFormat }} fichas):</p>
-        <div class="flex flex-col gap-2 max-h-80 overflow-auto scroll-hide">
+      <app-modal title="Cerrar mano" (closed)="closeCloseHand()">
+        <p class="text-sm text-zinc-400 mb-3">
+          Pot: <span class="text-amber-300">{{ rooms.currentPot() | chipFormat }}</span> fichas.
+          Selecciona uno o varios ganadores — el pot se reparte por igual.
+        </p>
+        @if (selectedWinners().length > 1) {
+          <p class="text-xs text-emerald-300 mb-2">
+            Split pot · {{ selectedWinners().length }} ganadores ·
+            <span class="font-bold">{{ winnerShare() | chipFormat }}</span> fichas cada uno
+            @if (winnerRemainder() > 0) {
+              <span class="text-amber-300/70">(+{{ winnerRemainder() }} al primero)</span>
+            }
+          </p>
+        }
+        <div class="flex flex-col gap-2 max-h-72 overflow-auto scroll-hide">
           @for (p of eligibleWinners(); track p.id) {
             <button
-              class="btn-ghost flex items-center gap-3 text-left"
-              (click)="confirmWinner(p)"
+              type="button"
+              class="flex items-center gap-3 text-left p-2 rounded-lg border transition-colors"
+              [class]="
+                isSelectedWinner(p.id)
+                  ? 'bg-amber-500/15 border-amber-400/70'
+                  : 'bg-white/5 border-amber-400/20 hover:bg-amber-500/10'
+              "
+              (click)="toggleWinner(p.id)"
             >
+              <span
+                class="w-5 h-5 rounded-md border-2 flex items-center justify-center text-ink font-black text-xs"
+                [class]="
+                  isSelectedWinner(p.id)
+                    ? 'bg-amber-400 border-amber-300'
+                    : 'border-amber-400/40'
+                "
+              >{{ isSelectedWinner(p.id) ? '✓' : '' }}</span>
               <app-avatar [name]="p.display_name" [size]="36" />
               <span class="flex-1">{{ p.display_name }}</span>
               <span class="text-xs text-zinc-400">{{ p.chips | chipFormat }}</span>
             </button>
           }
+        </div>
+        <div class="flex gap-2 mt-4">
+          <button class="btn-ghost flex-1" (click)="closeCloseHand()">Cancelar</button>
+          <button
+            class="btn-gold flex-1"
+            (click)="confirmWinners()"
+            [disabled]="selectedWinners().length === 0"
+          >
+            {{ selectedWinners().length > 1
+              ? 'Repartir pot (' + selectedWinners().length + ')'
+              : 'Dar pot' }}
+          </button>
         </div>
       </app-modal>
     }
@@ -591,13 +631,17 @@ export class TableComponent {
   protected betMode = signal<'bet' | 'raise' | null>(null);
   protected betAmount = 0;
   protected closeHandOpen = signal(false);
+  protected selectedWinners = signal<string[]>([]);
   protected rebuyOpen = signal(false);
   protected guideOpen = signal(false);
   protected rebuyPlayerId = '';
   protected rebuyAmount = 0;
   protected lastBetAnim = signal<{ playerId: string; amount: number; ts: number } | null>(null);
   protected raiseAnim = signal<{ playerId: string; amount: number; action: 'bet' | 'raise'; ts: number } | null>(null);
-  protected winnerAnim = signal<{ playerId: string; amount: number; dx: number; dy: number; ts: number } | null>(null);
+  protected winnerAnim = signal<{
+    targets: { playerId: string; amount: number; dx: number; dy: number }[];
+    ts: number;
+  } | null>(null);
   protected allInAnim = signal<{
     playerName: string;
     chips: { dx: number; dy: number; rot: number; size: number; value: number }[];
@@ -698,7 +742,7 @@ export class TableComponent {
    * Up to 8 stacks for big pots, arranged in 1–2 rows.
    */
   protected potStacks = computed<number[]>(() => {
-    const pot = this.rooms.currentHand()?.pot ?? 0;
+    const pot = this.rooms.currentPot();
     if (pot <= 0) return [];
     let n: number;
     if (pot < 50) n = 1;
@@ -798,33 +842,48 @@ export class TableComponent {
       }
     });
 
-    // Trigger winner animation when a hand completes
+    // Trigger winner animation when a hand completes (handles split pots)
     let lastHandStatus: string | null = null;
     let lastHandId: string | null = null;
     effect(() => {
       const h = this.rooms.currentHand();
       if (!h) return;
       if (h.id === lastHandId && h.status === lastHandStatus) return;
-      const becameCompleted = h.status === 'completed' && (lastHandStatus !== 'completed' || h.id !== lastHandId);
+      const becameCompleted =
+        h.status === 'completed' && (lastHandStatus !== 'completed' || h.id !== lastHandId);
       lastHandId = h.id;
       lastHandStatus = h.status;
-      if (becameCompleted && h.winner_id) {
-        const wseat = this.seats().find((s) => s.player.id === h.winner_id);
-        if (wseat) {
-          // Convert (x,y) [0..1] of seat into pixel offset relative to oval center.
-          // Approximate using viewport size (table is sized via aspect ratio).
+
+      if (becameCompleted) {
+        const ids = h.winner_ids?.length ? h.winner_ids : h.winner_id ? [h.winner_id] : [];
+        if (ids.length > 0) {
           const ovalW = Math.min(window.innerWidth - 24, 480);
           const ovalH = (ovalW * 14) / 9;
-          const dx = (wseat.x - 0.5) * ovalW;
-          const dy = (wseat.y - 0.5) * ovalH;
-          // pull pot toward winner; use computed pre-completion pot if available
-          const amount = h.pot > 0 ? h.pot : this.lastKnownPot;
-          this.winnerAnim.set({ playerId: h.winner_id, amount, dx, dy, ts: Date.now() });
-          this.confetti.burstWinner();
-          setTimeout(() => this.winnerAnim.set(null), 1200);
+          // Use the pot snapshot recorded just before close — currentPot()
+          // also still works because bets aren't cleared yet.
+          const totalPot = this.lastKnownPot > 0 ? this.lastKnownPot : this.rooms.currentPot();
+          const baseShare = Math.floor(totalPot / ids.length);
+          const seats = this.seats();
+          const targets = ids
+            .map((id, i) => {
+              const seat = seats.find((s) => s.player.id === id);
+              if (!seat) return null;
+              return {
+                playerId: id,
+                amount: baseShare + (i === 0 ? totalPot - baseShare * ids.length : 0),
+                dx: (seat.x - 0.5) * ovalW,
+                dy: (seat.y - 0.5) * ovalH,
+              };
+            })
+            .filter((t): t is { playerId: string; amount: number; dx: number; dy: number } => !!t);
+          if (targets.length) {
+            this.winnerAnim.set({ targets, ts: Date.now() });
+            this.confetti.burstWinner();
+            setTimeout(() => this.winnerAnim.set(null), 1400);
+          }
         }
       }
-      if (h.status === 'active') this.lastKnownPot = h.pot;
+      if (h.status === 'active') this.lastKnownPot = this.rooms.currentPot();
     });
   }
 
@@ -910,10 +969,70 @@ export class TableComponent {
     // Solo winner shortcut — no need to pick from a list
     const solo = this.rooms.soloWinner();
     if (solo) {
-      this.confirmWinner(solo);
+      this.submitWinners([solo.id], solo.display_name);
       return;
     }
+    this.selectedWinners.set([]);
     this.closeHandOpen.set(true);
+  }
+
+  closeCloseHand() {
+    this.closeHandOpen.set(false);
+    this.selectedWinners.set([]);
+  }
+
+  isSelectedWinner(playerId: string): boolean {
+    return this.selectedWinners().includes(playerId);
+  }
+
+  toggleWinner(playerId: string) {
+    const cur = this.selectedWinners();
+    if (cur.includes(playerId)) {
+      this.selectedWinners.set(cur.filter((id) => id !== playerId));
+    } else {
+      this.selectedWinners.set([...cur, playerId]);
+    }
+  }
+
+  protected winnerShare = computed(() => {
+    const n = this.selectedWinners().length;
+    const pot = this.rooms.currentPot();
+    return n > 0 ? Math.floor(pot / n) : 0;
+  });
+
+  protected winnerRemainder = computed(() => {
+    const n = this.selectedWinners().length;
+    const pot = this.rooms.currentPot();
+    return n > 0 ? pot - this.winnerShare() * n : 0;
+  });
+
+  /** For per-player "+X" floating badge during the winner animation. */
+  winnerTarget(playerId: string) {
+    const wa = this.winnerAnim();
+    if (!wa) return null;
+    return wa.targets.find((t) => t.playerId === playerId) ?? null;
+  }
+
+  async confirmWinners() {
+    const ids = this.selectedWinners();
+    if (!ids.length) return;
+    const names = ids
+      .map((id) => this.rooms.players().find((p) => p.id === id)?.display_name)
+      .filter(Boolean)
+      .join(', ');
+    await this.submitWinners(ids, names || 'el ganador');
+  }
+
+  private async submitWinners(ids: string[], label: string) {
+    try {
+      await this.rooms.closeHand(ids);
+      this.closeCloseHand();
+      this.toasts.success(
+        ids.length > 1 ? `Pot dividido entre ${ids.length} ganadores` : `${label} se llevó el pot`
+      );
+    } catch (e: any) {
+      this.toasts.error(e?.message ?? 'Error al cerrar mano');
+    }
   }
 
   async closeRound() {
@@ -923,16 +1042,6 @@ export class TableComponent {
       this.toasts.success('Ronda cerrada · ' + next);
     } catch (e: any) {
       this.toasts.error(e?.message ?? 'No se pudo cerrar la ronda');
-    }
-  }
-
-  async confirmWinner(p: Player) {
-    try {
-      await this.rooms.closeHand(p.id);
-      this.closeHandOpen.set(false);
-      this.toasts.success(`${p.display_name} se llevó el pot`);
-    } catch (e: any) {
-      this.toasts.error(e?.message ?? 'Error al cerrar mano');
     }
   }
 
